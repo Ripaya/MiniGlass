@@ -384,10 +384,10 @@ class RenderPixelText extends RenderBox {
       if (line.width > widest) widest = line.width;
     }
     final lines = _lines!.length;
-    final widthCells = maxWidth.isFinite ? (constraints.maxWidth / kCell).ceil() : widest;
-    final naturalWidth = widthCells * kCell;
+    final contentWidth = widest * kCell;
+    final width = constraints.hasTightWidth ? constraints.maxWidth : contentWidth;
     final height = (lines * spec.height + (lines - 1) * _lineSpacing) * kCell;
-    size = constraints.constrain(Size(naturalWidth, height));
+    size = constraints.constrain(Size(width, height));
   }
 
   @override
