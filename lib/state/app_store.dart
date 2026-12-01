@@ -20,6 +20,9 @@ class AppStore extends ChangeNotifier {
   SharedPreferences? _prefs;
   bool _loaded = false;
   bool _disposed = false;
+  int _revision = 0;
+  bool _discardStored = false;
+  bool _clearTodayPending = false;
 
   AppSettings get settings => _settings;
   List<TimerRecord> get sessions => List.unmodifiable(_sessions);
@@ -47,44 +50,83 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> _hydrate() async {
-    await _load();
-    if (!_disposed && !timer.hasStarted) {
-      timer.setDuration(_lastDuration);
+    final revision = _revision;
+    final data = await _read();
+    if (_disposed) return;
+    if (data != null && !_discardStored) {
+      if (revision == _revision) {
+        _settings = data.settings;
+        _lastDuration = data.lastDuration;
+        _sessions
+          ..clear()
+          ..addAll(data.sessions);
+        if (!timer.hasStarted) timer.setDuration(_lastDuration);
+      } else {
+        // A timer may have completed while storage was loading. Recover the
+        // old history without overwriting anything the user changed.
+        final known = _sessions.map((session) => session.id).toSet();
+        _sessions.addAll(
+          data.sessions.where((session) => !known.contains(session.id)),
+        );
+        _sessions.sort((a, b) => b.endedAt.compareTo(a.endedAt));
+      }
     }
-    if (!_disposed) notifyListeners();
+    if (_clearTodayPending) {
+      final now = DateTime.now();
+      _sessions.removeWhere((s) => sameDay(s.endedAt.toLocal(), now));
+      _clearTodayPending = false;
+    }
+    if (_prefs != null && (revision != _revision || _discardStored)) {
+      // Persist actions that happened before storage finished opening.
+      unawaited(_save());
+    }
+    _loaded = true;
+    notifyListeners();
   }
 
   Future<void> _load() async {
-    try {
-      _prefs = await SharedPreferences.getInstance();
-      final raw = _prefs?.getString(_storageKey);
-      if (raw != null) {
-        final map = jsonDecode(raw);
-        if (map is Map) {
-          if (map['settings'] is Map) {
-            _settings = AppSettings.fromJson(
-              Map<String, dynamic>.from(map['settings'] as Map),
-            );
-          }
-          final sessions = map['sessions'];
-          if (sessions is List) {
-            for (final item in sessions) {
-              final parsed = TimerRecord.tryParse(item);
-              if (parsed != null) _sessions.add(parsed);
-            }
-          }
-          _sessions.sort((a, b) => b.endedAt.compareTo(a.endedAt));
-          final last = map['lastDuration'];
-          if (last is int) _lastDuration = last.clamp(0, kMaxTimerSeconds);
-        }
-      }
-    } catch (_) {
-      // A corrupt store must never stop the app from opening. Start clean.
-      _settings = const AppSettings();
-      _sessions.clear();
-      _lastDuration = 0;
+    final data = await _read();
+    if (data != null) {
+      _settings = data.settings;
+      _sessions
+        ..clear()
+        ..addAll(data.sessions);
+      _lastDuration = data.lastDuration;
     }
     _loaded = true;
+  }
+
+  Future<_StoredData?> _read() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _prefs = prefs;
+      final raw = prefs.getString(_storageKey);
+      if (raw == null) return null;
+      final map = jsonDecode(raw);
+      if (map is! Map) return null;
+      var settings = const AppSettings();
+      if (map['settings'] is Map) {
+        settings = AppSettings.fromJson(
+          Map<String, dynamic>.from(map['settings'] as Map),
+        );
+      }
+      final sessions = <TimerRecord>[];
+      final rawSessions = map['sessions'];
+      if (rawSessions is List) {
+        for (final item in rawSessions) {
+          final parsed = TimerRecord.tryParse(item);
+          if (parsed != null) sessions.add(parsed);
+        }
+      }
+      sessions.sort((a, b) => b.endedAt.compareTo(a.endedAt));
+      var lastDuration = 0;
+      final last = map['lastDuration'];
+      if (last is int) lastDuration = last.clamp(0, kMaxTimerSeconds);
+      return _StoredData(settings, sessions, lastDuration);
+    } catch (_) {
+      // A corrupt store must never stop the app from opening. Start clean.
+      return null;
+    }
   }
 
   Future<void> _save() async {
@@ -103,6 +145,7 @@ class AppStore extends ChangeNotifier {
 
   void _onTimerCompleted(int seconds, DateTime startedAt, DateTime endedAt) {
     if (seconds <= 0) return;
+    _revision++;
     final id = '${endedAt.microsecondsSinceEpoch}-${Random().nextInt(1 << 24)}';
     _sessions.insert(
       0,
@@ -119,6 +162,7 @@ class AppStore extends ChangeNotifier {
 
   void setTimerDuration(int seconds) {
     final safe = seconds.clamp(0, kMaxTimerSeconds);
+    _revision++;
     timer.setDuration(safe);
     _lastDuration = safe;
     unawaited(_save());
@@ -126,6 +170,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void updateSettings(AppSettings next) {
+    _revision++;
     _settings = next;
     unawaited(_save());
     notifyListeners();
@@ -133,12 +178,17 @@ class AppStore extends ChangeNotifier {
 
   void clearToday() {
     final now = DateTime.now();
+    _revision++;
+    _clearTodayPending = !_loaded;
     _sessions.removeWhere((s) => sameDay(s.endedAt.toLocal(), now));
     unawaited(_save());
     notifyListeners();
   }
 
   void deleteAllData() {
+    _revision++;
+    _discardStored = true;
+    _clearTodayPending = false;
     timer.setDuration(0);
     _lastDuration = 0;
     _settings = const AppSettings();
@@ -148,6 +198,9 @@ class AppStore extends ChangeNotifier {
   }
 
   void restore(BackupPayload backup) {
+    _revision++;
+    _discardStored = true;
+    _clearTodayPending = false;
     timer.setDuration(0);
     _lastDuration = 0;
     _settings = backup.settings;
@@ -173,4 +226,12 @@ class AppStore extends ChangeNotifier {
     timer.dispose();
     super.dispose();
   }
+}
+
+class _StoredData {
+  const _StoredData(this.settings, this.sessions, this.lastDuration);
+
+  final AppSettings settings;
+  final List<TimerRecord> sessions;
+  final int lastDuration;
 }
