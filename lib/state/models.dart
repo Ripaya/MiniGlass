@@ -45,7 +45,9 @@ int clampTimerSeconds(int hours, int minutes, int seconds) {
 
 DateTime weekStart(DateTime d) {
   final day = dayStart(d);
-  return day.subtract(Duration(days: day.weekday - DateTime.monday));
+  // Calendar arithmetic, not Duration subtraction: a week that crosses a
+  // daylight-saving change is still seven local midnights apart.
+  return DateTime(day.year, day.month, day.day - (day.weekday - 1));
 }
 
 DateTime monthStart(DateTime d) => DateTime(d.year, d.month, 1);

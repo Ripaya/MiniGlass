@@ -1,5 +1,11 @@
 import 'models.dart';
 
+int _calendarDayDistance(DateTime a, DateTime b) {
+  final ua = DateTime.utc(a.year, a.month, a.day);
+  final ub = DateTime.utc(b.year, b.month, b.day);
+  return ua.difference(ub).inDays;
+}
+
 int totalOnDay(Iterable<TimerRecord> records, DateTime day) {
   var total = 0;
   for (final record in records) {
@@ -13,7 +19,7 @@ List<int> weekTotals(Iterable<TimerRecord> records, DateTime start) {
   final monday = weekStart(start);
   for (final record in records) {
     final local = record.endedAt.toLocal();
-    final diff = dayStart(local).difference(monday).inDays;
+    final diff = _calendarDayDistance(local, monday);
     if (diff >= 0 && diff < 7) {
       result[diff] += record.seconds;
     }
@@ -66,7 +72,7 @@ String shortDate(DateTime d) => '${monthShort[d.month - 1]} ${two(d.day)}';
 
 String weekRangeLabel(DateTime weekStartDate) {
   final start = weekStart(weekStartDate);
-  final end = start.add(const Duration(days: 6));
+  final end = DateTime(start.year, start.month, start.day + 6);
   return '${shortDate(start)} - ${shortDate(end)}';
 }
 

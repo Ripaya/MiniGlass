@@ -25,7 +25,12 @@ class _StatsScreenState extends State<StatsScreen> {
   DateTime get _currentWeekStart => weekStart(DateTime.now());
 
   void _shiftWeek(int direction) {
-    final next = _weekStart.add(Duration(days: 7 * direction));
+    final base = _weekStart;
+    final next = DateTime(
+      base.year,
+      base.month,
+      base.day + 7 * direction,
+    );
     setState(() {
       _weekStart = next.isAfter(_currentWeekStart)
           ? _currentWeekStart
@@ -298,7 +303,11 @@ class _WeekPanel extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         PixelText(
-                          two(weekStart.add(Duration(days: i)).day),
+                          two(DateTime(
+                            weekStart.year,
+                            weekStart.month,
+                            weekStart.day + i,
+                          ).day),
                           color: selected == i
                               ? palette.accent
                               : palette.textFaint,
@@ -542,10 +551,13 @@ class _MonthPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final first = monthStart(anchor);
-    final last = DateTime(first.year, first.month, monthDays(first.year, first.month));
-    final gridStart = weekStart(first);
-    final gridEnd = weekStart(last).add(const Duration(days: 6));
-    final weeks = gridEnd.difference(gridStart).inDays ~/ 7 + 1;
+    final last = DateTime(
+      first.year,
+      first.month,
+      monthDays(first.year, first.month),
+    );
+    final leading = first.weekday - DateTime.monday;
+    final weeks = ((leading + last.day) / 7).ceil();
     final maxSeconds = totals.fold<int>(0, (a, b) => a > b ? a : b);
     const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     return PixelPanel(
@@ -613,8 +625,10 @@ class _MonthPanel extends StatelessWidget {
                             child: _HeatCell(
                               palette: palette,
                               level: _levelFor(
-                                gridStart.add(
-                                  Duration(days: col * 7 + row),
+                                DateTime(
+                                  first.year,
+                                  first.month,
+                                  first.day + col * 7 + row - leading,
                                 ),
                                 first,
                                 last,
