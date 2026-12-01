@@ -679,7 +679,7 @@ class _HeatCellPainter extends CustomPainter {
     final base = palette.panelAlt;
     final amount = level <= 0
         ? 0.0
-        : <double>[0, 0.28, 0.5, 0.75, 1.0][level.clamp(0, 4).toInt()];
+        : <double>[0, 0.25, 0.5, 0.75, 1.0][level.clamp(0, 4).toInt()];
     // Each heat level is an ordered dither of the accent over the panel
     // colour, the way a 16-bit game fakes a five-step ramp with one sprite.
     for (var y = 0; y < cellsY; y++) {
@@ -691,10 +691,10 @@ class _HeatCellPainter extends CustomPainter {
         );
       }
     }
-    paint.color = level == 0 ? palette.panel : palette.text;
+    paint.color = palette.outlineDim;
     canvas.drawRect(Rect.fromLTWH(0, 0, cellsX * kCell, kCell), paint);
     canvas.drawRect(Rect.fromLTWH(0, 0, kCell, cellsY * kCell), paint);
-    paint.color = level == 0 ? palette.outlineDim : palette.bg;
+    paint.color = palette.bg;
     canvas.drawRect(
       Rect.fromLTWH(0, (cellsY - 1) * kCell, cellsX * kCell, kCell),
       paint,
