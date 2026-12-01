@@ -30,6 +30,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Skia fallback: some Android GPUs fail to present the first Impeller
+             frame and leave the window black. The app only draws flat pixel
+             rectangles, so the fallback renderer is visually identical here. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

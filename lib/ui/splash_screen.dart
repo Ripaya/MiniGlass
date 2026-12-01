@@ -26,9 +26,12 @@ class _SplashScreenState extends State<SplashScreen>
   late final TimerController _timer;
   late final AnimationController _flip;
   late final AnimationController _fade;
+  late final Animation<double> _steppedFade;
   final ValueNotifier<int> _ambient = ValueNotifier<int>(0);
   Timer? _startTimer;
   Timer? _fadeTimer;
+  Timer? _watchdog;
+  bool _finished = false;
 
   static const int _cols = 41;
   static const int _rows = 55;
@@ -58,6 +61,7 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 260),
       value: 1,
     );
+    _steppedFade = _SteppedAnimation(_fade, 5);
     _flip.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
         _fadeTimer = Timer(const Duration(milliseconds: 160), () {
@@ -71,17 +75,28 @@ class _SplashScreenState extends State<SplashScreen>
       }
     });
     _fade.addStatusListener((status) {
-      if (status == AnimationStatus.dismissed) widget.onFinished();
+      if (status == AnimationStatus.dismissed) _finish();
     });
     _startTimer = Timer(const Duration(milliseconds: 220), () {
       if (mounted) _flip.forward();
     });
+    // The splash is decorative. If the ticker is ever throttled or a frame is
+    // dropped, this guarantees the app still becomes reachable.
+    _watchdog = Timer(const Duration(seconds: 3), _finish);
+  }
+
+  void _finish() {
+    if (_finished || !mounted) return;
+    _finished = true;
+    _watchdog?.cancel();
+    widget.onFinished();
   }
 
   @override
   void dispose() {
     _startTimer?.cancel();
     _fadeTimer?.cancel();
+    _watchdog?.cancel();
     _flip.dispose();
     _fade.dispose();
     _ambient.dispose();
@@ -103,7 +118,7 @@ class _SplashScreenState extends State<SplashScreen>
       child: Material(
         color: Colors.black,
         child: FadeTransition(
-          opacity: _fade,
+          opacity: _steppedFade,
           child: Center(
             child: SizedBox(
               width: size.width,
@@ -131,4 +146,18 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
+}
+
+/// Quantises a fade to a handful of palette steps instead of a smooth alpha
+/// ramp, matching the stepped fades of a 16-bit console.
+class _SteppedAnimation extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _SteppedAnimation(this.parent, this.steps);
+
+  @override
+  final Animation<double> parent;
+  final int steps;
+
+  @override
+  double get value => (parent.value * steps).round() / steps;
 }

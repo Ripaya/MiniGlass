@@ -20,8 +20,7 @@ class PixelNavBar extends StatefulWidget {
 
   static const int activeCells = 40;
   static const int inactiveCells = 14;
-  static const int totalCells =
-      activeCells + inactiveCells + inactiveCells;
+  static const int totalCells = activeCells + inactiveCells + inactiveCells;
 
   @override
   State<PixelNavBar> createState() => _PixelNavBarState();
@@ -68,7 +67,9 @@ class _PixelNavBarState extends State<PixelNavBar>
     final to = (toActive ? PixelNavBar.activeCells : PixelNavBar.inactiveCells)
         .toDouble();
     if (_from == _to) return to;
-    return from + (to - from) * t;
+    // Snap the capsule to whole art cells. A 16-bit bar grows in sprite
+    // steps, never in sub-pixel increments.
+    return (from + (to - from) * t).roundToDouble();
   }
 
   @override
@@ -87,9 +88,12 @@ class _PixelNavBarState extends State<PixelNavBar>
                 ? 1.0
                 : Curves.easeInOutCubic.transform(_controller.value);
             final t = _from == _to ? 0.0 : raw;
-            final widths = [
-              for (var j = 0; j < 3; j++) _widthCells(j, t),
-            ];
+            final widths = [for (var j = 0; j < 3; j++) _widthCells(j, t)];
+            // Independent rounding can lose or gain a cell mid-morph. Give
+            // the difference to the trailing slot so the capsule stays 68.
+            final drift =
+                PixelNavBar.totalCells - widths.reduce((a, b) => a + b);
+            if (drift != 0) widths[2] += drift;
             var left = 0.0;
             final lefts = <double>[];
             for (final width in widths) {
@@ -122,9 +126,11 @@ class _PixelNavBarState extends State<PixelNavBar>
                     width: (widths[j] - 4).clamp(0, 40) * kCell,
                     height: 12 * kCell,
                     child: Opacity(
-                      opacity: j == _from
-                          ? (_from == _to ? 1 : 1 - t)
-                          : (j == _to && _from != _to ? t : 0),
+                      opacity: _steppedOpacity(
+                        j == _from
+                            ? (_from == _to ? 1 : 1 - t)
+                            : (j == _to && _from != _to ? t : 0),
+                      ),
                       child: CustomPaint(
                         painter: PixelShapePainter(
                           fill: p.accent,
@@ -143,8 +149,7 @@ class _PixelNavBarState extends State<PixelNavBar>
                   height: 16 * kCell,
                   child: Row(
                     children: [
-                      for (var j = 0; j < 3; j++)
-                        _slot(j, widths[j], p),
+                      for (var j = 0; j < 3; j++) _slot(j, widths[j], p),
                     ],
                   ),
                 ),
@@ -157,9 +162,11 @@ class _PixelNavBarState extends State<PixelNavBar>
   }
 
   Widget _slot(int index, double widthCells, PixelPalette p) {
-    final labelOpacity = index == _from
-        ? (_from == _to ? 1.0 : 1 - _controller.value)
-        : (index == _to && _from != _to ? _controller.value : 0.0);
+    final labelOpacity = _steppedOpacity(
+      index == _from
+          ? (_from == _to ? 1.0 : 1 - _controller.value)
+          : (index == _to && _from != _to ? _controller.value : 0.0),
+    );
     final iconOpacity = 1 - labelOpacity;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -175,11 +182,7 @@ class _PixelNavBarState extends State<PixelNavBar>
             children: [
               Opacity(
                 opacity: iconOpacity,
-                child: PixelIcon(
-                  _icons[index],
-                  color: p.textDim,
-                  cell: kCell,
-                ),
+                child: PixelIcon(_icons[index], color: p.textDim, cell: kCell),
               ),
               Opacity(
                 opacity: labelOpacity,
@@ -196,3 +199,5 @@ class _PixelNavBarState extends State<PixelNavBar>
     );
   }
 }
+
+double _steppedOpacity(double value) => (value * 4).round() / 4;

@@ -26,15 +26,9 @@ class _StatsScreenState extends State<StatsScreen> {
 
   void _shiftWeek(int direction) {
     final base = _weekStart;
-    final next = DateTime(
-      base.year,
-      base.month,
-      base.day + 7 * direction,
-    );
+    final next = DateTime(base.year, base.month, base.day + 7 * direction);
     setState(() {
-      _weekStart = next.isAfter(_currentWeekStart)
-          ? _currentWeekStart
-          : next;
+      _weekStart = next.isAfter(_currentWeekStart) ? _currentWeekStart : next;
       _selectedDay = null;
     });
   }
@@ -105,8 +99,7 @@ class _StatsScreenState extends State<StatsScreen> {
                   anchor: _monthAnchor,
                   totals: month,
                   now: now,
-                  canForward:
-                      monthStart(now).isAfter(monthStart(_monthAnchor)),
+                  canForward: monthStart(now).isAfter(monthStart(_monthAnchor)),
                   onShift: _shiftMonth,
                 ),
                 const SizedBox(height: 16),
@@ -144,6 +137,7 @@ class _TodayPanel extends StatelessWidget {
       fill: palette.panel,
       border: palette.outline,
       shadow: palette.shadow,
+      dither: true,
       shadowOffset: const Offset(2, 2),
       radiusCells: 2,
       padding: const EdgeInsets.all(16),
@@ -224,6 +218,7 @@ class _WeekPanel extends StatelessWidget {
       fill: palette.panel,
       border: palette.outline,
       shadow: palette.shadow,
+      dither: true,
       shadowOffset: const Offset(2, 2),
       radiusCells: 2,
       padding: const EdgeInsets.all(16),
@@ -303,11 +298,13 @@ class _WeekPanel extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         PixelText(
-                          two(DateTime(
-                            weekStart.year,
-                            weekStart.month,
-                            weekStart.day + i,
-                          ).day),
+                          two(
+                            DateTime(
+                              weekStart.year,
+                              weekStart.month,
+                              weekStart.day + i,
+                            ).day,
+                          ),
                           color: selected == i
                               ? palette.accent
                               : palette.textFaint,
@@ -464,15 +461,12 @@ class _WeekBarPainter extends CustomPainter {
     for (var i = 0; i < 7; i++) {
       final value = values[i];
       final isSelected = selected == i;
-      final mainColor =
-          isSelected ? palette.highlight : palette.sandAlt;
-      final altColor = Color.lerp(
-        mainColor,
-        palette.panel,
-        isSelected ? 0.32 : 0.22,
-      )!;
-      final startCell =
-          ((i + 0.5) * slotCells - barCells / 2).round().clamp(0, cellsX).toInt();
+      final mainColor = isSelected ? palette.highlight : palette.sandAlt;
+      final ditherAmount = isSelected ? 0.32 : 0.22;
+      final startCell = ((i + 0.5) * slotCells - barCells / 2)
+          .round()
+          .clamp(0, cellsX)
+          .toInt();
       final ratio = scaleMax <= 0 ? 0.0 : (value / scaleMax).clamp(0.0, 1.0);
       var heightCells = (ratio * plotCells).round();
       if (value > 0 && heightCells < 1) heightCells = 1;
@@ -494,15 +488,11 @@ class _WeekBarPainter extends CustomPainter {
         for (var col = 0; col < barCells; col++) {
           final xCell = startCell + col;
           if (xCell < 0 || xCell >= cellsX) continue;
-          paint.color =
-              ((row + col) % 3 == 0) ? altColor : mainColor;
+          paint.color = pixelDither(xCell, yCell, ditherAmount)
+              ? palette.panel
+              : mainColor;
           canvas.drawRect(
-            Rect.fromLTWH(
-              xCell * kCell,
-              yCell * kCell,
-              kCell,
-              kCell,
-            ),
+            Rect.fromLTWH(xCell * kCell, yCell * kCell, kCell, kCell),
             paint,
           );
         }
@@ -565,6 +555,7 @@ class _MonthPanel extends StatelessWidget {
       fill: palette.panel,
       border: palette.outline,
       shadow: palette.shadow,
+      dither: true,
       shadowOffset: const Offset(2, 2),
       radiusCells: 2,
       padding: const EdgeInsets.all(16),
@@ -647,12 +638,7 @@ class _MonthPanel extends StatelessWidget {
     );
   }
 
-  int _levelFor(
-    DateTime date,
-    DateTime first,
-    DateTime last,
-    int maxSeconds,
-  ) {
+  int _levelFor(DateTime date, DateTime first, DateTime last, int maxSeconds) {
     if (date.isBefore(first) || date.isAfter(last)) return -1;
     final seconds = totals[date.day - 1];
     return heatLevel(seconds, maxSeconds);
@@ -686,52 +672,35 @@ class _HeatCellPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (level < 0) return;
-    final base = level == 0
-        ? palette.panelAlt
-        : Color.lerp(
-            palette.panelAlt,
-            palette.accent,
-            <double>[0, 0.28, 0.5, 0.75, 1.0][level.clamp(0, 4).toInt()],
-          )!;
-    final paint = Paint()..isAntiAlias = false;
     final cellsX = (size.width / kCell).floor();
     final cellsY = (size.height / kCell).floor();
-    paint.color = base;
-    canvas.drawRect(Offset.zero & size, paint);
-    if (level == 0) {
-      paint.color = Color.lerp(base, palette.bg, 0.45)!;
-      canvas.drawRect(
-        Rect.fromLTWH(0, (cellsY - 1) * kCell, size.width, kCell),
-        paint,
-      );
-      paint.color = Color.lerp(base, palette.textFaint, 0.12)!;
-      canvas.drawRect(
-        Rect.fromLTWH(0, 0, size.width, kCell),
-        paint,
-      );
-      return;
+    if (cellsX <= 0 || cellsY <= 0) return;
+    final paint = Paint()..isAntiAlias = false;
+    final base = palette.panelAlt;
+    final amount = level <= 0
+        ? 0.0
+        : <double>[0, 0.28, 0.5, 0.75, 1.0][level.clamp(0, 4).toInt()];
+    // Each heat level is an ordered dither of the accent over the panel
+    // colour, the way a 16-bit game fakes a five-step ramp with one sprite.
+    for (var y = 0; y < cellsY; y++) {
+      for (var x = 0; x < cellsX; x++) {
+        paint.color = pixelDither(x, y, amount) ? palette.accent : base;
+        canvas.drawRect(
+          Rect.fromLTWH(x * kCell, y * kCell, kCell, kCell),
+          paint,
+        );
+      }
     }
-    paint.color = Color.lerp(base, palette.text, 0.22)!;
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, cellsX * kCell, kCell),
-      paint,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, kCell, cellsY * kCell),
-      paint,
-    );
-    paint.color = Color.lerp(base, palette.bg, 0.32)!;
+    paint.color = level == 0 ? palette.panel : palette.text;
+    canvas.drawRect(Rect.fromLTWH(0, 0, cellsX * kCell, kCell), paint);
+    canvas.drawRect(Rect.fromLTWH(0, 0, kCell, cellsY * kCell), paint);
+    paint.color = level == 0 ? palette.outlineDim : palette.bg;
     canvas.drawRect(
       Rect.fromLTWH(0, (cellsY - 1) * kCell, cellsX * kCell, kCell),
       paint,
     );
     canvas.drawRect(
-      Rect.fromLTWH(
-        (cellsX - 1) * kCell,
-        0,
-        kCell,
-        cellsY * kCell,
-      ),
+      Rect.fromLTWH((cellsX - 1) * kCell, 0, kCell, cellsY * kCell),
       paint,
     );
   }
@@ -765,6 +734,7 @@ class _HistoryPanel extends StatelessWidget {
       fill: palette.panel,
       border: palette.outline,
       shadow: palette.shadow,
+      dither: true,
       shadowOffset: const Offset(2, 2),
       radiusCells: 2,
       padding: const EdgeInsets.all(16),
@@ -793,11 +763,7 @@ class _HistoryPanel extends StatelessWidget {
           else
             for (var i = 0; i < recent.length; i++) ...[
               if (i > 0) PixelDivider(color: palette.outlineDim, gap: 1),
-              _HistoryRow(
-                palette: palette,
-                record: recent[i],
-                now: now,
-              ),
+              _HistoryRow(palette: palette, record: recent[i], now: now),
             ],
           if (todayCount > 0) ...[
             const SizedBox(height: 12),

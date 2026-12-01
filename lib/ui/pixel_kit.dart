@@ -352,9 +352,13 @@ class PixelShapePainter extends CustomPainter {
             final xL = outerDx + inset + r;
             final xR = outerDx + inset + innerW - r - 1;
             canvas.drawRect(
-                Rect.fromLTWH(xL * kCell, y * kCell, kCell, kCell), paint);
+              Rect.fromLTWH(xL * kCell, y * kCell, kCell, kCell),
+              paint,
+            );
             canvas.drawRect(
-                Rect.fromLTWH(xR * kCell, y * kCell, kCell, kCell), paint);
+              Rect.fromLTWH(xR * kCell, y * kCell, kCell, kCell),
+              paint,
+            );
           }
         }
       }
@@ -454,11 +458,15 @@ class PixelShapePainter extends CustomPainter {
     paint.color = color;
     for (var row = 0; row < cellsY; row++) {
       final inset = _rowInset(row, cellsY, min(radius, cellsY ~/ 2));
-      for (var col = inset + 2; col < cellsX - inset - 2; col += 4) {
-        if ((row + col) % 2 == 0) {
+      for (var col = inset + 2; col < cellsX - inset - 2; col++) {
+        if (pixelDither(col, row, 0.25)) {
           canvas.drawRect(
-            Rect.fromLTWH((left + col) * kCell, (top + row) * kCell, kCell,
-                kCell),
+            Rect.fromLTWH(
+              (left + col) * kCell,
+              (top + row) * kCell,
+              kCell,
+              kCell,
+            ),
             paint,
           );
         }
@@ -538,10 +546,7 @@ class PixelBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _PixelBackgroundPainter(palette),
-      child: child,
-    );
+    return CustomPaint(painter: _PixelBackgroundPainter(palette), child: child);
   }
 }
 
@@ -554,20 +559,24 @@ class _PixelBackgroundPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = palette.bg);
     final width = (size.width / kCell).ceil();
     final height = (size.height / kCell).ceil();
-    final paint = Paint()
-      ..color = palette.bgPattern
-      ..isAntiAlias = false;
-    // Sparse deterministic pixel dust makes the backdrop feel made of cells
-    // without introducing a gradient.
+    final paint = Paint()..isAntiAlias = false;
+    // A sparse 4x4 ordered dither gives the backdrop a 16-bit texture, while
+    // deterministic pixel dust keeps it from looking like a flat pattern.
     for (var y = 0; y < height; y++) {
       for (var x = 0; x < width; x++) {
         final h = (x * 37 + y * 91 + x * y * 13) % 389;
-        if (h == 0) {
+        if (pixelDither(x, y, 0.12) || h == 0) {
+          paint.color = palette.bgPattern;
           canvas.drawRect(
-              Rect.fromLTWH(x * kCell, y * kCell, kCell, kCell), paint);
+            Rect.fromLTWH(x * kCell, y * kCell, kCell, kCell),
+            paint,
+          );
         } else if (h == 17) {
-          canvas.drawRect(Rect.fromLTWH(x * kCell, y * kCell, kCell * 2,
-              kCell), paint);
+          paint.color = palette.bgPattern;
+          canvas.drawRect(
+            Rect.fromLTWH(x * kCell, y * kCell, kCell * 2, kCell),
+            paint,
+          );
         }
       }
     }
@@ -727,10 +736,17 @@ class _PixelButtonState extends State<PixelButton> {
   Widget build(BuildContext context) {
     final p = widget.palette;
     final enabled = widget.enabled && widget.onPressed != null;
-    final fg = widget.foreground ??
-        (widget.fill != null ? p.accentInk : (widget.danger ? p.danger : p.text));
-    final bg = widget.fill ?? p.panel;
-    final bd = widget.border ?? (widget.danger ? p.danger : p.outline);
+    final fg =
+        widget.foreground ??
+        (widget.fill != null
+            ? p.accentInk
+            : (widget.danger ? p.danger : p.text));
+    final bg = widget.fill ?? (enabled ? p.panel : p.panelAlt);
+    final bd =
+        widget.border ??
+        (widget.danger
+            ? (enabled ? p.danger : p.outlineDim)
+            : (enabled ? p.outline : p.outlineDim));
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -747,40 +763,36 @@ class _PixelButtonState extends State<PixelButton> {
         ),
       ],
     );
-    final button = Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-        onTapUp: enabled
-            ? (_) {
-                setState(() => _pressed = false);
-                widget.onPressed?.call();
-              }
-            : null,
-        onTapCancel:
-            enabled ? () => setState(() => _pressed = false) : null,
-        child: PixelPanel(
-          palette: p,
-          fill: bg,
-          border: bd,
-          shadow: p.shadow,
-          shadowOffset: _pressed ? Offset.zero : const Offset(1, 1),
-          radiusCells: 2,
-          padding: EdgeInsets.zero,
-          width: widget.expand ? double.infinity : null,
-          child: AnimatedPadding(
-            duration: Duration.zero,
-            padding: EdgeInsets.only(
-              left: widget.padding.left + (_pressed ? kCell : 0),
-              right: widget.padding.right,
-              top: (_pressed ? kCell : 0),
-              bottom: widget.padding.bottom,
-            ),
-            child: SizedBox(
-              height: widget.height,
-              child: Center(child: content),
-            ),
+    final button = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+      onTapUp: enabled
+          ? (_) {
+              setState(() => _pressed = false);
+              widget.onPressed?.call();
+            }
+          : null,
+      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+      child: PixelPanel(
+        palette: p,
+        fill: bg,
+        border: bd,
+        shadow: p.shadow,
+        shadowOffset: _pressed ? Offset.zero : const Offset(1, 1),
+        radiusCells: 2,
+        padding: EdgeInsets.zero,
+        width: widget.expand ? double.infinity : null,
+        child: AnimatedPadding(
+          duration: Duration.zero,
+          padding: EdgeInsets.only(
+            left: widget.padding.left + (_pressed ? kCell : 0),
+            right: widget.padding.right,
+            top: (_pressed ? kCell : 0),
+            bottom: widget.padding.bottom,
+          ),
+          child: SizedBox(
+            height: widget.height,
+            child: Center(child: content),
           ),
         ),
       ),
@@ -843,10 +855,7 @@ class PixelIconButton extends StatelessWidget {
       ),
     );
     if (tooltip == null) return button;
-    return Tooltip(
-      message: tooltip!,
-      child: button,
-    );
+    return Tooltip(message: tooltip!, child: button);
   }
 }
 
@@ -942,14 +951,19 @@ class _PixelSwitchPainter extends CustomPainter {
     // Quantise thumb travel to whole cells so it moves in sprite steps.
     final step = (t * travelCells).round();
     final thumbX = (1 + step) * kCell;
-    paint.color = enabled ? (value ? palette.accentInk : palette.textDim) : palette.textFaint;
+    paint.color = enabled
+        ? (value ? palette.accentInk : palette.textDim)
+        : palette.textFaint;
     canvas.drawRect(
       Rect.fromLTWH(thumbX, 1 * kCell, 5 * kCell, (cellsY - 2) * kCell),
       paint,
     );
     // one-cell highlight on the thumb
     paint.color = enabled ? palette.panelAlt : palette.panel;
-    canvas.drawRect(Rect.fromLTWH(thumbX + kCell, 2 * kCell, 3 * kCell, kCell), paint);
+    canvas.drawRect(
+      Rect.fromLTWH(thumbX + kCell, 2 * kCell, 3 * kCell, kCell),
+      paint,
+    );
   }
 
   @override
@@ -1090,15 +1104,8 @@ class PixelDialogFrame extends StatelessWidget {
             const SizedBox(height: 8),
             PixelDivider(color: palette.outlineDim, gap: 1),
             const SizedBox(height: 16),
-            Flexible(
-              child: SingleChildScrollView(
-                child: child,
-              ),
-            ),
-            if (actions != null) ...[
-              const SizedBox(height: 16),
-              actions!,
-            ],
+            Flexible(child: SingleChildScrollView(child: child)),
+            if (actions != null) ...[const SizedBox(height: 16), actions!],
           ],
         ),
       ),
@@ -1134,8 +1141,12 @@ Future<T?> showPixelDialog<T>({
   );
 }
 
-void showPixelToast(BuildContext context, String message,
-    {required PixelPalette palette, bool error = false}) {
+void showPixelToast(
+  BuildContext context,
+  String message, {
+  required PixelPalette palette,
+  bool error = false,
+}) {
   final overlay = Overlay.of(context);
   late OverlayEntry entry;
   entry = OverlayEntry(
@@ -1231,11 +1242,7 @@ class PixelSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: kCell * 2,
-          height: kCell * 5,
-          color: palette.accent,
-        ),
+        Container(width: kCell * 2, height: kCell * 5, color: palette.accent),
         const SizedBox(width: 8),
         Expanded(
           child: PixelText(

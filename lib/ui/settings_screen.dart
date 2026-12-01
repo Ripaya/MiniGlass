@@ -52,8 +52,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final confirmed = await showPixelConfirm(
         context,
         title: 'RESTORE',
-        message:
-            'REPLACE ALL CURRENT SETTINGS AND HISTORY WITH THIS BACKUP?',
+        message: 'REPLACE ALL CURRENT SETTINGS AND HISTORY WITH THIS BACKUP?',
         confirmLabel: 'RESTORE',
       );
       if (!confirmed || !mounted) return;
@@ -73,8 +72,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showPixelConfirm(
       context,
       title: 'DELETE DATA',
-      message:
-          'ERASE ALL SETTINGS, HISTORY AND THE CURRENT TIMER? THIS CANNOT BE UNDONE.',
+      message: 'ERASE ALL SETTINGS, HISTORY AND THE CURRENT TIMER? THIS CANNOT BE UNDONE.',
       confirmLabel: 'DELETE',
       danger: true,
     );
@@ -105,6 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   fill: p.panel,
                   border: p.outline,
                   shadow: p.shadow,
+                  dither: true,
                   shadowOffset: const Offset(2, 2),
                   radiusCells: 2,
                   padding: const EdgeInsets.all(16),
@@ -184,15 +183,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         title: 'MONOCHROME',
                         swatches: const [
                           Color(0xFFFFFFFF),
-                          Color(0xFF8A8A8A),
+                          Color(0xFF8C8C8C),
                           Color(0xFF000000),
                         ],
                         selected: settings.palette == PaletteStyle.monochrome,
                         onTap: () {
                           widget.store.updateSettings(
-                            settings.copyWith(
-                              palette: PaletteStyle.monochrome,
-                            ),
+                            settings.copyWith(palette: PaletteStyle.monochrome),
                           );
                         },
                       ),
@@ -201,9 +198,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         palette: p,
                         title: 'NOTHING OS',
                         swatches: const [
-                          Color(0xFFE00000),
+                          Color(0xFFDE0000),
                           Color(0xFF000000),
-                          Color(0xFFFFD400),
+                          Color(0xFFFFD600),
                         ],
                         selected: settings.palette == PaletteStyle.nothing,
                         onTap: () {
@@ -221,6 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   fill: p.panel,
                   border: p.outline,
                   shadow: p.shadow,
+                  dither: true,
                   shadowOffset: const Offset(2, 2),
                   radiusCells: 2,
                   padding: const EdgeInsets.all(16),

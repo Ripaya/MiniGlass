@@ -19,6 +19,7 @@ class AppStore extends ChangeNotifier {
   late final TimerController timer;
   SharedPreferences? _prefs;
   bool _loaded = false;
+  bool _disposed = false;
 
   AppSettings get settings => _settings;
   List<TimerRecord> get sessions => List.unmodifiable(_sessions);
@@ -35,6 +36,24 @@ class AppStore extends ChangeNotifier {
     return store;
   }
 
+  /// Starts the app immediately with safe defaults and hydrates preferences in
+  /// the background. Platform storage must never be able to hold the first
+  /// Flutter frame hostage behind a black native window.
+  static AppStore bootstrap() {
+    final store = AppStore._();
+    store.timer = TimerController(onCompleted: store._onTimerCompleted);
+    unawaited(store._hydrate());
+    return store;
+  }
+
+  Future<void> _hydrate() async {
+    await _load();
+    if (!_disposed && !timer.hasStarted) {
+      timer.setDuration(_lastDuration);
+    }
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> _load() async {
     try {
       _prefs = await SharedPreferences.getInstance();
@@ -44,7 +63,8 @@ class AppStore extends ChangeNotifier {
         if (map is Map) {
           if (map['settings'] is Map) {
             _settings = AppSettings.fromJson(
-                Map<String, dynamic>.from(map['settings'] as Map));
+              Map<String, dynamic>.from(map['settings'] as Map),
+            );
           }
           final sessions = map['sessions'];
           if (sessions is List) {
@@ -83,8 +103,7 @@ class AppStore extends ChangeNotifier {
 
   void _onTimerCompleted(int seconds, DateTime startedAt, DateTime endedAt) {
     if (seconds <= 0) return;
-    final id =
-        '${endedAt.microsecondsSinceEpoch}-${Random().nextInt(1 << 24)}';
+    final id = '${endedAt.microsecondsSinceEpoch}-${Random().nextInt(1 << 24)}';
     _sessions.insert(
       0,
       TimerRecord(
@@ -150,6 +169,7 @@ class AppStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     timer.dispose();
     super.dispose();
   }

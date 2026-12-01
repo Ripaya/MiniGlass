@@ -42,17 +42,24 @@ class HourglassPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..isAntiAlias = false;
-    final angle = flip.value * pi;
+    // Twelve sprite steps per half-turn: the glass flips like a hand-drawn
+    // 16-bit animation instead of a smoothly interpolated 3D object.
+    final flipStep = (flip.value * 12).round() / 12;
+    final angle = flipStep * pi;
     final rawCos = cos(angle);
     final cosA = rawCos.abs() < 0.045 ? 0.045 * (rawCos < 0 ? -1 : 1) : rawCos;
     final lift = (sin(angle) * 2.4).round();
-    final pulseShift = (sin(pulse.value * pi * 3) * (timer.status == TimerStatus.paused ? 1.0 : 0.7)).round();
-    final nudgeShift = (sin(nudge.value * pi * 5) * (1 - nudge.value) * 2).round();
+    final pulseShift =
+        (sin(pulse.value * pi * 3) *
+                (timer.status == TimerStatus.paused ? 1.0 : 0.7))
+            .round();
+    final nudgeShift = (sin(nudge.value * pi * 5) * (1 - nudge.value) * 2)
+        .round();
     final xShift = pulseShift + nudgeShift;
     final progress = timer.progress.value;
     final removed = (progress * model.grains).round().clamp(0, model.grains);
-    final visualRemoved = flip.value >= 0.5 ? 0 : removed;
-    final visualProgress = flip.value >= 0.5
+    final visualRemoved = flipStep >= 0.5 ? 0 : removed;
+    final visualProgress = flipStep >= 0.5
         ? 0.0
         : (model.grains == 0 ? 0.0 : visualRemoved / model.grains);
 
@@ -177,7 +184,7 @@ class HourglassPainter extends CustomPainter {
       case matGlass:
         return palette.glass;
       case matGlassLo:
-        return Color.lerp(palette.glass, palette.bg, 0.45)!;
+        return palette.outlineDim;
       case matDark:
         return palette.outline;
       default:
@@ -204,15 +211,9 @@ class HourglassPainter extends CustomPainter {
     final baseY = topMarginCells + model.rows + 1;
     final w = (model.cols * 0.62 * (0.55 + 0.45 * cosA.abs())).round();
     if (w < 3) return;
-    final shadowColor = palette.isDark
-        ? Color.lerp(palette.bg, palette.outline, 0.35)!
-        : palette.shadow;
+    final shadowColor = palette.isDark ? palette.outlineDim : palette.shadow;
     paint.color = shadowColor;
-    final widths = [
-      (w * 0.58).round(),
-      (w * 0.88).round(),
-      (w * 0.58).round(),
-    ];
+    final widths = [(w * 0.58).round(), (w * 0.88).round(), (w * 0.58).round()];
     for (var row = 0; row < widths.length; row++) {
       final rowWidth = widths[row];
       final y = baseY + row;
@@ -355,15 +356,7 @@ class HourglassPainter extends CustomPainter {
     for (var i = 0; i < count; i++) {
       final x = 5 + rng.nextInt(max(1, model.cols - 10));
       final y = 2 + rng.nextInt(max(1, model.rows - 6));
-      _drawCell(
-        canvas,
-        paint,
-        x,
-        originY + y,
-        palette.highlight,
-        cosA,
-        xShift,
-      );
+      _drawCell(canvas, paint, x, originY + y, palette.highlight, cosA, xShift);
     }
   }
 
@@ -374,7 +367,7 @@ class HourglassPainter extends CustomPainter {
     double cosA,
     int xShift,
   ) {
-    final t = flip.value;
+    final t = (flip.value * 12).round() / 12;
     if (t <= 0.08 || t >= 0.92) return;
     final tick = ambient.value;
     final edge = (model.cols / 2 * cosA.abs()).round() + 2;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,12 +8,19 @@ import 'state/app_store.dart';
 import 'state/models.dart';
 import 'ui/root_shell.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  final store = await AppStore.create();
+
+  // Draw the first Flutter frame immediately. Storage and platform chrome are
+  // best-effort and must never leave the user staring at the black native
+  // launch window while a plugin channel is still starting up.
+  final store = AppStore.bootstrap();
   runApp(MiniGlassApp(store: store));
+
+  unawaited(
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+  );
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 }
 
 class MiniGlassApp extends StatelessWidget {
@@ -46,22 +55,26 @@ class MiniGlassApp extends StatelessWidget {
           builder: (context, child) {
             final palette =
                 Theme.of(context).extension<PixelPalette>() ?? _fallback;
-            final overlay = (palette.isDark
-                    ? SystemUiOverlayStyle.light
-                    : SystemUiOverlayStyle.dark)
-                .copyWith(
-              statusBarColor: Colors.transparent,
-              statusBarIconBrightness:
-                  palette.isDark ? Brightness.light : Brightness.dark,
-              statusBarBrightness:
-                  palette.isDark ? Brightness.dark : Brightness.light,
-              systemNavigationBarColor: palette.bg,
-              systemNavigationBarIconBrightness:
-                  palette.isDark ? Brightness.light : Brightness.dark,
-              systemNavigationBarDividerColor: Colors.transparent,
-              systemNavigationBarContrastEnforced: false,
-              systemStatusBarContrastEnforced: false,
-            );
+            final overlay =
+                (palette.isDark
+                        ? SystemUiOverlayStyle.light
+                        : SystemUiOverlayStyle.dark)
+                    .copyWith(
+                      statusBarColor: Colors.transparent,
+                      statusBarIconBrightness: palette.isDark
+                          ? Brightness.light
+                          : Brightness.dark,
+                      statusBarBrightness: palette.isDark
+                          ? Brightness.dark
+                          : Brightness.light,
+                      systemNavigationBarColor: palette.bg,
+                      systemNavigationBarIconBrightness: palette.isDark
+                          ? Brightness.light
+                          : Brightness.dark,
+                      systemNavigationBarDividerColor: Colors.transparent,
+                      systemNavigationBarContrastEnforced: false,
+                      systemStatusBarContrastEnforced: false,
+                    );
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlay,
               child: child ?? const SizedBox.shrink(),
