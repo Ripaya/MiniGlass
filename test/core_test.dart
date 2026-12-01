@@ -23,7 +23,8 @@ void main() {
 
     test('clamps out-of-range fields into the supported window', () {
       expect(clampTimerSeconds(-3, -1, -9), 0);
-      expect(clampTimerSeconds(100, 0, 0), kMaxTimerSeconds);
+      expect(clampTimerSeconds(100, 0, 0), 99 * 3600);
+      expect(clampTimerSeconds(99, 99, 99), kMaxTimerSeconds);
     });
 
     test('compact labels keep hours and minutes readable', () {
